@@ -51,7 +51,7 @@ PlasmoidItem {
         triggeredOnStart: true
         onTriggered: root.refresh()
     }
-    onExpandedChanged: if (expanded) refresh()
+    onExpandedChanged: () => { if (root.expanded) root.refresh() }
 
     Plasmoid.contextualActions: [
         PlasmaCore.Action {
