@@ -8,6 +8,12 @@ closer look: a Usage page and a Logs page of model calls. It looks and
 behaves like part of GNOME.
 UUID `quota@4ndr3lu15.github.io`, schema `org.gnome.shell.extensions.quota`.
 
+On KDE Plasma (since 2026-11-29, Tijolo) the top bar's mark is a panel widget: `plasma/io.github._4ndr3lu15.quota`
+(QML, Plasma 6), installed by monolito.nix beside the app. It has no network code: it runs
+`quota status --json` (`quota/survey.py`, GTK-free: the accounts, each one fetched, `status.overall_status`) every
+five minutes and when opened, and draws the same mark (green while you can work, red when out) and each account's
+windows. The window takes `find_accounts` and `fetch` from `survey.py` too. Its icon is a link to `src/icons`.
+
 Details (layout, the app, data sources, release, maintenance, the headless Shell test) are in `docs/NOTES.md`,
 not imported: read the section for what you change.
 

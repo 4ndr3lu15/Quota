@@ -5,6 +5,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
+if len(sys.argv) > 1 and sys.argv[1] == "status":  # quota-app status [--json]: no GTK (Plasma's widget reads it)
+    from quota.survey import main as status_main  # noqa: E402
+    sys.exit(status_main(sys.argv[2:]))
+
 from quota.application import main  # noqa: E402
 
 sys.exit(main())

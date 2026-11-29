@@ -1,0 +1,15 @@
+{
+    "KPlugin": {
+        "Id": "io.github._4ndr3lu15.quota",
+        "Name": "Quota",
+        "Description": "How much of your AI plans is left: the Monolito mark, green while you can work",
+        "Icon": "io.github._4ndr3lu15.Quota",
+        "Authors": [{ "Name": "André Luís" }],
+        "Category": "System Information",
+        "License": "GPL-2.0-or-later",
+        "Version": "0.1",
+        "Website": "https://github.com/4ndr3lu15/Quota"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

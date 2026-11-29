@@ -27,29 +27,7 @@ TURNS_PER_GROUP = 50
 MARK_ICON = "quota-monolito-symbolic"
 
 
-def find_accounts():
-    """(claude, openrouter, agy) account lists. Blocking (keyring): runs in a worker thread.
-    The screenshot tool replaces it with sample accounts."""
-    gsettings = accounts.extension_settings()
-    return (accounts.claude_accounts(gsettings), accounts.openrouter_accounts(gsettings),
-            accounts.agy_accounts(gsettings))
-
-
-def fetch(kind: str, account: dict):
-    """(result, data): ("ok", snapshot) | ("signed-out", message) | ("error", message)."""
-    try:
-        if kind == "claude":
-            return "ok", usage.fetch_claude(account)
-        if kind == "agy":
-            from .keys import lookup
-            return "ok", usage.fetch_agy(account, lookup=lookup)
-        return "ok", usage.fetch_openrouter(account)
-    except usage.SignedOut as error:
-        return "signed-out", str(error)
-    except usage.UsageError as error:
-        return "error", str(error)
-    except Exception as error:  # noqa: BLE001  a payload of an unexpected shape: say so, keep going
-        return "error", f"Usage unavailable: {error}"
+from .survey import fetch, find_accounts  # noqa: E402,F401  (the screenshot tool replaces window.find_accounts)
 
 
 def mark_class(state: str) -> str:
