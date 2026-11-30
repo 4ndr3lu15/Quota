@@ -53,3 +53,4 @@ First release.
 - **Few settings**: preferences are two pages, General and Accounts.
 - 2026-11-09: Antigravity: Quota no longer carries Google's OAuth client to refresh tokens itself; an expired token goes to `agy`, which refreshes and saves it. The client's values are removed from history too, so the repository can be pushed (GitHub's push protection).
 - 2026-11-29: Quota on KDE Plasma: a panel widget (plasma/, QML) reading `quota status --json` (quota/survey.py, GTK-free, tested)
+- 2026-11-30: MINITRON mark across Quota's symbolic icons and Plasma widget 0.2 (faceted pyramid on tank treads with wheels and mood-driven visor, rounded account cards and semantic usage bars)

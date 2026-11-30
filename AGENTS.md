@@ -1,7 +1,7 @@
 # Quota (GNOME app and top bar extension)
 
 Quota shows how much of your AI plans you have used, from the GNOME top bar:
-one Monolito mark (an obelisk) whose color says whether you can work, and a
+one MINITRON mark (a pyramid on tank treads with a visor) whose color says whether you can work, and a
 menu with every account at once, Claude usage limits and OpenRouter spend,
 budgets and balance; and an app (`quota/`, Python, GTK 4 + libadwaita) for a
 closer look: a Usage page and a Logs page of model calls. It looks and
@@ -11,8 +11,9 @@ UUID `quota@4ndr3lu15.github.io`, schema `org.gnome.shell.extensions.quota`.
 On KDE Plasma (since 2026-11-29, Tijolo) the top bar's mark is a panel widget: `plasma/io.github._4ndr3lu15.quota`
 (QML, Plasma 6), installed by monolito.nix beside the app. It has no network code: it runs
 `quota status --json` (`quota/survey.py`, GTK-free: the accounts, each one fetched, `status.overall_status`) every
-five minutes and when opened, and draws the same mark (green while you can work, red when out) and each account's
-windows. The window takes `find_accounts` and `fetch` from `survey.py` too. Its icon is a link to `src/icons`.
+five minutes and when opened, and draws the sculpted MINITRON mark (`MinitronMark`, green while you can work,
+red when out, expressive visor) and each account's windows in calm cards. The window takes `find_accounts` and
+`fetch` from `survey.py` too. Its symbolic icon is a link to `src/icons`.
 
 Details (layout, the app, data sources, release, maintenance, the headless Shell test) are in `docs/NOTES.md`,
 not imported: read the section for what you change.
@@ -25,10 +26,11 @@ not imported: read the section for what you change.
   and the meters, plain `PopupMenuItem`s for the actions; text uses the
   theme's colors, secondary text is the same color at `DIM_OPACITY`; meters
   fill with `-st-accent-color`.
-- The top bar shows only the Monolito mark: a slender obelisk (shaft
-  tapering to a pyramid tip, like the Washington Monument), flat, one
-  silhouette on the 16 px grid. `icons/monolito-symbolic.svg` and
-  `lib/mark.js` (Cairo) hold the same outline; keep them in sync. It is drawn
+- The top bar shows only the MINITRON mark: a faceted pyramid on tank
+  treads with a rounded visor, on the 16 px grid. `icons/monolito-symbolic.svg`,
+  `data/icons/hicolor/symbolic/apps/quota-monolito-symbolic.svg`,
+  `lib/mark.js` (Cairo) and `plasma/.../main.qml` (`MinitronMark`) hold the same
+  shape; keep them in sync. It is drawn
   solid: a fill-from-the-bottom with the 5-hour usage was tried and dropped,
   because at low usage the faint body read dimmer than the gray "unknown".
 - The mark has two colors: green while you can work (`quota-good`, and

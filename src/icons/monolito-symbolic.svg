@@ -1,1 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path fill="#bebebe" d="M5.6 15Q5 15 5.04 14.4L5.6 6.5L7.55 3.1Q8 2.4 8.45 3.1L10.4 6.5L10.96 14.4Q11 15 10.4 15Z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- MINITRON: pyramid with visor cutout on rounded tank treads -->
+  <path fill="#bebebe" fill-rule="evenodd" d="M8 1.2 L2.1 11 H13.9 Z M6.1 7.1 a0.8 0.8 0 0 0 0 1.6 h3.2 a0.8 0.8 0 0 0 0 -1.6 Z"/>
+  <path fill="#bebebe" d="M2.5 12 h11 a1.45 1.45 0 0 1 0 2.9 h-11 a1.45 1.45 0 0 1 0 -2.9 Z"/>
+</svg>
