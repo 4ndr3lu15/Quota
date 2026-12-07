@@ -334,7 +334,7 @@ PlasmoidItem {
                                         id: kindLabel
                                         anchors.centerIn: parent
                                         font: Kirigami.Theme.smallFont
-                                        text: ({ claude: "Claude", agy: "Antigravity", openrouter: "OpenRouter" })[card.modelData.kind] || card.modelData.kind
+                                        text: ({ claude: "Claude", agy: "Antigravity", codex: "Codex", openrouter: "OpenRouter" })[card.modelData.kind] || card.modelData.kind
                                     }
                                 }
                             }

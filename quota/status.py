@@ -198,7 +198,7 @@ def overall_status(sources, now=None) -> dict:
     sources = sources or []
     if not sources:
         return {"state": "unknown", "text": "No accounts yet"}
-    subs = [s for s in sources if s["kind"] in ("claude", "agy")]
+    subs = [s for s in sources if s["kind"] in ("claude", "agy", "codex")]
     router = [s for s in sources if s["kind"] == "openrouter"]
     best = None
     for s in subs:
@@ -224,5 +224,7 @@ def overall_status(sources, now=None) -> dict:
             return {"state": "unknown", "text": "Not signed in to Claude"}
         if all(s["kind"] == "agy" for s in subs):
             return {"state": "unknown", "text": "Not signed in to Antigravity"}
+        if all(s["kind"] == "codex" for s in subs):
+            return {"state": "unknown", "text": "Not signed in to Codex"}
         return {"state": "unknown", "text": "Not signed in"}
     return {"state": "unknown", "text": "Usage unavailable right now"}

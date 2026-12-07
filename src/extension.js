@@ -17,6 +17,7 @@ import {ensureProfiles} from './lib/profiles.js';
 import {loadSources, ensureAgyAccounts} from './lib/sources.js';
 import {lookupMinitronKey} from './lib/secrets.js';
 import {ClaudeProvider} from './lib/providers/claude.js';
+import {CodexProvider, canShowCodex} from './lib/providers/codex.js';
 import {AgyProvider} from './lib/providers/agy.js';
 import {OpenRouterProvider} from './lib/providers/openrouter.js';
 import {
@@ -49,6 +50,7 @@ const SWIPE_GAP_MS = 250;
 const KINDS = [
     {kind: 'claude', name: 'Claude', addLabel: 'Add a Claude Account…'},
     {kind: 'agy', name: 'Antigravity', addLabel: 'Add a Google Account…'},
+    ...(canShowCodex() ? [{kind: 'codex', name: 'Codex'}] : []),
     {kind: 'openrouter', name: 'OpenRouter', addLabel: 'Add an OpenRouter Key…'},
 ];
 
@@ -527,6 +529,8 @@ function makeProvider(source, settings) {
         return new OpenRouterProvider(source);
     if (source.kind === 'agy')
         return new AgyProvider(source, settings);
+    if (source.kind === 'codex')
+        return new CodexProvider();
     return new ClaudeProvider(source, settings);
 }
 
@@ -766,6 +770,8 @@ class QuotaIndicator extends PanelMenu.Button {
         this._destroySections();
 
         const sources = loadSources(this._settings, {minitronKey: this._minitronKey});
+        if (KINDS.some(k => k.kind === 'codex'))
+            sources.push({kind: 'codex', id: 'local', label: 'Codex'});
         for (const {kind, name, addLabel} of KINDS) {
             const parent = this._kindSections.get(kind);
             const mine = sources.filter(s => s.kind === kind);

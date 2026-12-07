@@ -10,15 +10,15 @@ import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from . import accounts, status, usage
+from . import accounts, codex, status, usage
 
 
 def find_accounts():
-    """(claude, openrouter, agy) account lists. Blocking (keyring): runs in a worker thread.
+    """(claude, openrouter, agy, codex) account lists. Blocking (keyring): runs in a worker thread.
     The screenshot tool replaces it (window.find_accounts) with sample accounts."""
     gsettings = accounts.extension_settings()
     return (accounts.claude_accounts(gsettings), accounts.openrouter_accounts(gsettings),
-            accounts.agy_accounts(gsettings))
+            accounts.agy_accounts(gsettings), codex.accounts())
 
 
 def fetch(kind: str, account: dict):
@@ -26,6 +26,8 @@ def fetch(kind: str, account: dict):
     try:
         if kind == "claude":
             return "ok", usage.fetch_claude(account)
+        if kind == "codex":
+            return "ok", codex.fetch()
         if kind == "agy":
             from .keys import lookup
             return "ok", usage.fetch_agy(account, lookup=lookup)
@@ -58,12 +60,18 @@ def summary(sources: list[dict], now: float | None = None) -> dict:
     return {"state": overall["state"], "text": overall["text"], "accounts": out, "at": now}
 
 
+def account_jobs(claude, router, agy, codex_accounts):
+    return [(kind, account)
+            for kind, items in (("claude", claude), ("agy", agy), ("codex", codex_accounts), ("openrouter", router))
+            for account in items]
+
+
 def survey(now: float | None = None) -> dict:
     try:
-        claude, router, agy = find_accounts()
+        claude, router, agy, codex_accounts = find_accounts()
     except Exception:  # noqa: BLE001  no settings, no keyring: what is on disk
-        claude, router, agy = accounts.claude_accounts(), [], accounts.agy_accounts()
-    jobs = [("claude", a) for a in claude] + [("agy", a) for a in agy] + [("openrouter", a) for a in router]
+        claude, router, agy, codex_accounts = accounts.claude_accounts(), [], accounts.agy_accounts(), codex.accounts()
+    jobs = account_jobs(claude, router, agy, codex_accounts)
     with ThreadPoolExecutor(max_workers=4) as pool:
         results = list(pool.map(lambda job: fetch(*job), jobs))
     sources = []
@@ -76,6 +84,10 @@ def survey(now: float | None = None) -> dict:
 
 def main(argv: list[str]) -> int:
     """quota-app status [--json]"""
+    if "--codex" in argv:
+        result, data = fetch("codex", {})
+        print(json.dumps({"result": result, "data": data}, ensure_ascii=False))
+        return 0
     found = survey()
     if "--json" in argv:
         print(json.dumps(found, ensure_ascii=False))

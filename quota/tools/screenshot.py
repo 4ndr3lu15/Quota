@@ -25,7 +25,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
-from quota import usage, window  # noqa: E402
+from quota import codex, usage, window  # noqa: E402
 from quota.application import Application  # noqa: E402
 
 OUT = Path(next((a for a in sys.argv[1:] if not a.startswith("--")), ".screenshots"))
@@ -70,7 +70,16 @@ CLAUDE_DIR = seed()
 
 def find_accounts():
     return ([{"id": "personal", "label": "Personal", "config_dir": CLAUDE_DIR}],
-            [{"id": "minitron", "label": "MINITRON", "api_key": "sample", "management_key": None, "shared": True}])
+            [{"id": "minitron", "label": "MINITRON", "api_key": "sample", "management_key": None, "shared": True}],
+            [], [{"id": "local", "label": "Codex"}])
+
+
+def codex_sample():
+    return codex.normalize({"rateLimits": {
+        "planType": "plus",
+        "primary": {"usedPercent": SCENE["session"], "resetsAt": int(NOW + 8100), "windowDurationMins": 300},
+        "secondary": {"usedPercent": SCENE["weekly"], "resetsAt": int(NOW + 210000), "windowDurationMins": 10080},
+    }})
 
 
 def http_get(url, headers, timeout=15):
@@ -93,6 +102,7 @@ def http_get(url, headers, timeout=15):
 
 window.find_accounts = find_accounts
 usage.http_get = http_get
+codex.fetch = codex_sample
 
 app = Application()
 steps = []
@@ -137,6 +147,14 @@ def plan():
     steps.append(lambda: win.show("usage"))
     steps.append(size(360, 760))
     steps.append(lambda: None)
+    def scroll_to_codex():
+        scroller = win._usage_box.get_ancestor(Gtk.ScrolledWindow)
+        group = next(widget for widget in walk(win._usage_box)
+                     if isinstance(widget, Adw.PreferencesGroup) and widget.get_title() == "Codex")
+        ok, position = group.compute_bounds(win._usage_box)
+        if ok:
+            scroller.get_vadjustment().set_value(position.get_y())
+    steps.append(scroll_to_codex)
     steps.append(lambda: save_widget(win, "usage-narrow-dark"))
     steps.append(size(760, 900))
     steps.append(out_of_tokens)

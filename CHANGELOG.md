@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 2026-12-07: Show Codex plan windows in the app, GNOME menu and Plasma widget through the local Codex app server.
+
 - 2026-11-03: Fall back to `agy -p /usage` in the Python app when Google Cloud Code HTTP returns 403, and include non-scoped Antigravity buckets (Claude/GPT group) in account status judgement.
 - **Pages in the menu**: one page per platform (Claude, Antigravity,
   OpenRouter) instead of all of them in one long list. Turn the page with

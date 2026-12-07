@@ -27,7 +27,8 @@ TURNS_PER_GROUP = 50
 MARK_ICON = "quota-monolito-symbolic"
 
 
-from .survey import fetch, find_accounts  # noqa: E402,F401  (the screenshot tool replaces window.find_accounts)
+from . import codex
+from .survey import account_jobs, fetch, find_accounts  # noqa: E402,F401  (the screenshot tool replaces window.find_accounts)
 
 
 def mark_class(state: str) -> str:
@@ -76,6 +77,7 @@ class Window(Adw.ApplicationWindow):
         self.settings = settings.load()
         self.claude: list[dict] = []
         self.agy: list[dict] = []
+        self.codex: list[dict] = []
         self.router: list[dict] = []
         self.results: dict[str, tuple | None] = {}
         self.days: list[dict] = []
@@ -183,17 +185,11 @@ class Window(Adw.ApplicationWindow):
 
     def _work(self, generation):
         try:
-            found = find_accounts()
-            if len(found) == 3:
-                claude, router, agy = found
-            else:
-                claude, router = found
-                agy = []
+            claude, router, agy, codex_accounts = find_accounts()
         except Exception:  # noqa: BLE001  no settings, no keyring: show what is on disk
-            claude, router, agy = accounts.claude_accounts(), [], accounts.agy_accounts()
-        GLib.idle_add(self._got_accounts, generation, claude, router, agy)
-        jobs = ([("claude", a) for a in claude] + [("agy", a) for a in agy]
-                + [("openrouter", a) for a in router])
+            claude, router, agy, codex_accounts = accounts.claude_accounts(), [], accounts.agy_accounts(), codex.accounts()
+        GLib.idle_add(self._got_accounts, generation, claude, router, agy, codex_accounts)
+        jobs = account_jobs(claude, router, agy, codex_accounts)
         with ThreadPoolExecutor(max_workers=4) as pool:
             futures = {pool.submit(fetch, kind, a): (kind, a) for kind, a in jobs}
             for future, (kind, a) in futures.items():
@@ -208,13 +204,11 @@ class Window(Adw.ApplicationWindow):
             days = []
         GLib.idle_add(self._got_days, days)
 
-    def _got_accounts(self, generation, claude, router, agy=None):
+    def _got_accounts(self, generation, claude, router, agy, codex_accounts):
         if generation != self._generation:
             return GLib.SOURCE_REMOVE
-        self.claude, self.router, self.agy = claude, router, agy or []
-        keys = ({f"claude:{a['id']}" for a in claude}
-                | {f"agy:{a['id']}" for a in self.agy}
-                | {f"openrouter:{a['id']}" for a in router})
+        self.claude, self.router, self.agy, self.codex = claude, router, agy, codex_accounts
+        keys = {f"{kind}:{a['id']}" for kind, a in self._account_jobs()}
         # keep the last answer on screen while the new one is on its way
         self.results = {k: self.results.get(k) for k in keys}
         self.render_usage()
@@ -265,13 +259,15 @@ class Window(Adw.ApplicationWindow):
 
     # ---- the Usage page ----
 
+    def _account_jobs(self):
+        return account_jobs(self.claude, self.router, self.agy, self.codex)
+
     def sources(self) -> list[dict]:
         out = []
-        for kind, items in (("claude", self.claude), ("agy", self.agy), ("openrouter", self.router)):
-            for a in items:
-                got = self.results.get(f"{kind}:{a['id']}")
-                out.append({"kind": kind, "label": a["label"], "result": got[0] if got else None,
-                            "windows": got[1].get("windows") if got and got[0] == "ok" else None})
+        for kind, a in self._account_jobs():
+            got = self.results.get(f"{kind}:{a['id']}")
+            out.append({"kind": kind, "label": a["label"], "result": got[0] if got else None,
+                        "windows": got[1].get("windows") if got and got[0] == "ok" else None})
         return out
 
     def render_usage(self):
@@ -279,7 +275,7 @@ class Window(Adw.ApplicationWindow):
         box = self._usage_box
         _clear(box)
         overall = status.overall_status(self.sources(), now)
-        if not self.claude and not self.agy and not self.router:
+        if not self._account_jobs():
             overall = {"state": "unknown", "text": "Checking usage…"} if self.busy else overall
         group = Adw.PreferencesGroup()
         mark = Gtk.Image(icon_name=MARK_ICON, pixel_size=32, css_classes=["quota-mark"])
@@ -300,12 +296,14 @@ class Window(Adw.ApplicationWindow):
         for a in self.agy:
             title = f"Antigravity · {a['label']}" if many_agy else "Antigravity"
             box.append(self._account_group("agy", a, title, usage.AGY_PAGE, now))
+        for a in self.codex:
+            box.append(self._account_group("codex", a, "Codex", codex.USAGE_PAGE, now))
         if self.router:
             many = len(self.router) > 1
             for a in self.router:
                 title = f"OpenRouter · {a['label']}" if many else "OpenRouter"
                 box.append(self._account_group("openrouter", a, title, usage.OPENROUTER_PAGE, now))
-        elif self.claude or self.agy:
+        elif self.claude or self.agy or self.codex:
             group = Adw.PreferencesGroup(title="OpenRouter")
             group.add(_row("No OpenRouter key yet", "Add one in MINITRON's preferences or the extension's settings",
                            lines=2))
@@ -324,14 +322,14 @@ class Window(Adw.ApplicationWindow):
             return group
         result, data = got
         if result == "signed-out":
-            group.add(_row("Not signed in" if kind in ("claude", "agy") else "No key", data, lines=2))
+            group.add(_row("Not signed in" if kind != "openrouter" else "No key", data, lines=2))
             return group
         if result == "error":
             row = _row("Usage unavailable", data, lines=2)
             row.add_prefix(Gtk.Image(icon_name="dialog-warning-symbolic", css_classes=["warning"]))
             group.add(row)
             return group
-        if kind in ("claude", "agy"):
+        if kind != "openrouter":
             group.set_description(data.get("plan") or None)
         else:
             tier = data.get("tier") or ""
@@ -351,7 +349,7 @@ class Window(Adw.ApplicationWindow):
                            suffix=_label(amount, "quota-cost")))
         if data.get("note"):
             group.add(_row(data["note"], lines=2))
-        if kind in ("claude", "agy") and not data.get("windows") and not spend and not data.get("note"):
+        if kind != "openrouter" and not data.get("windows") and not spend and not data.get("note"):
             group.add(_row("No limits reported"))
         return group
 

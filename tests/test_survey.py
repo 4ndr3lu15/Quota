@@ -25,7 +25,21 @@ def test_no_accounts_is_unknown():
 
 
 def test_survey_with_fake_accounts(monkeypatch):
-    monkeypatch.setattr(survey, "find_accounts", lambda: ([{"id": "a", "label": "Work"}], [], []))
+    monkeypatch.setattr(survey, "find_accounts", lambda: ([{"id": "a", "label": "Work"}], [], [], []))
     monkeypatch.setattr(survey, "fetch", lambda kind, a: ("error", "offline"))
     out = survey.survey(NOW)
     assert out["accounts"][0]["message"] == "offline" and out["state"] == "unknown"
+
+
+def test_cli_summary_includes_codex_for_the_plasma_widget(monkeypatch):
+    monkeypatch.setattr(survey, "find_accounts", lambda: ([], [], [], [{"id": "local", "label": "Codex"}]))
+    monkeypatch.setattr(survey.codex, "fetch", lambda: {"windows": [{
+        "label": "Weekly limit", "role": "weekly", "utilization": 20, "resets_at": NOW + 7 * 86400,
+    }]})
+    out = survey.survey(NOW)
+    assert out["state"] == "good"
+    assert out["accounts"] == [{
+        "kind": "codex", "label": "Codex", "result": "ok", "message": "", "windows": [{
+            "label": "Weekly limit", "utilization": 20, "level": "ok", "resets": "Resets in 7 d", "detail": "",
+        }],
+    }]

@@ -228,11 +228,11 @@ function claudeText(st, now) {
 
 // The one state for everything Quota watches, and its sentence for the menu.
 // `sources` is one entry per account:
-//   {kind: 'claude' | 'agy' | 'openrouter', label, result, windows}
+//   {kind: 'claude' | 'agy' | 'codex' | 'openrouter', label, result, windows}
 // where `result` is null while the first fetch runs, else 'ok', 'error' or
 // 'signed-out'.
 //
-// Subscription accounts (Claude and Antigravity) decide the color: each
+// Subscription accounts (Claude, Antigravity and Codex) decide the color: each
 // account is judged by the worst of its limits, and the state is the best
 // account's, since any account with room is one you can work with. OpenRouter
 // only turns it red, when an account's balance or budget is used up. With no
@@ -244,7 +244,7 @@ export function overallStatus(sources, now = Date.now()) {
     if (!list.length)
         return {state: 'unknown', text: 'No accounts yet'};
 
-    const subs = list.filter(s => s.kind === 'claude' || s.kind === 'agy');
+    const subs = list.filter(s => s.kind === 'claude' || s.kind === 'agy' || s.kind === 'codex');
     const router = list.filter(s => s.kind === 'openrouter');
 
     let best = null;
@@ -280,6 +280,8 @@ export function overallStatus(sources, now = Date.now()) {
             return {state: 'unknown', text: 'Not signed in to Claude'};
         if (subs.every(s => s.kind === 'agy'))
             return {state: 'unknown', text: 'Not signed in to Antigravity'};
+        if (subs.every(s => s.kind === 'codex'))
+            return {state: 'unknown', text: 'Not signed in to Codex'};
         return {state: 'unknown', text: 'Not signed in'};
     }
     return {state: 'unknown', text: 'Usage unavailable right now'};

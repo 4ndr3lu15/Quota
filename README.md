@@ -5,14 +5,14 @@ Monolito mark there, an obelisk whose color tells you at a glance whether
 you can work:
 
 - **green**: you can work;
-- **red**: out of tokens (a Claude limit used up, or an OpenRouter balance
+- **red**: out of tokens (a subscription limit used up, or an OpenRouter balance
   or budget spent);
 - **dim**: not known yet (loading, signed out, or an error).
 
 Click it for the details: a status line that says the same thing in words
 ("Pace is tight: 5-hour limit resets in 1 h 20 min"), then one page per
-platform, Claude, Antigravity and OpenRouter, with every account of it: your
-Claude limits with their reset times, your Antigravity limits, your
+platform, Claude, Antigravity, Codex and OpenRouter, with every account of it: your
+Claude limits with their reset times, Antigravity and Codex limits, your
 OpenRouter spend and balance. Turn the page with the arrows beside its name,
 or swipe sideways with two fingers; the menu opens on the page you left.
 
@@ -24,7 +24,7 @@ not just the percentage.
 
 For a closer look, the Quota app (GTK 4 and libadwaita) has two pages:
 
-- **Usage**: the same status line, every Claude limit and OpenRouter
+- **Usage**: the same status line, subscription limits and OpenRouter
   budget with a meter, OpenRouter spend, and what MINITRON's model calls
   cost per day over the last two weeks.
 - **Logs**: MINITRON's model calls by day, grouped by model, each with its
@@ -34,6 +34,10 @@ Run it from the source tree with `./quota-app`. The main menu opens the
 other Monolito apps (Atelier, MINITRON, Tasks, Conduit) through Atelier.
 
 ## Sources
+
+- **Codex**: Quota reads the local Codex CLI’s ChatGPT plan windows and reset times through its app server.
+  Sign in to Codex with ChatGPT to see them in the app, GNOME menu and Plasma widget. The GNOME menu
+  uses the installed `quota` command. Use `quota status --codex --json` to read just this account.
 
 - **Claude**: the 5-hour session and the weekly limits (and per-model ones,
   when your plan has them), plus extra usage. Accounts signed in with Claude
