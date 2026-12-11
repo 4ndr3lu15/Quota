@@ -23,7 +23,9 @@ SHORTCUTS = (
     ("Quota", (
         ("Refresh", "<Control>r"),
         ("Show usage", "<Control>1"),
-        ("Show logs", "<Control>2"),
+        ("Show dashboard", "<Control>2"),
+        ("Show logs", "<Control>3"),
+        ("Spending targets", "<Control>comma"),
     )),
     ("General", (
         ("Keyboard shortcuts", "<Control>question"),
@@ -58,7 +60,8 @@ class Application(Adw.Application):
         self.add_action(link)
         for action, accels in (("app.quit", ["<Control>q"]), ("app.close", ["<Control>w"]),
                                ("app.shortcuts", ["<Control>question"]), ("win.refresh", ["<Control>r", "F5"]),
-                               ("win.show-usage", ["<Control>1"]), ("win.show-logs", ["<Control>2"])):
+                               ("win.show-usage", ["<Control>1"]), ("win.show-dashboard", ["<Control>2"]),
+                               ("win.show-logs", ["<Control>3"]), ("win.edit-targets", ["<Control>comma"])):
             self.set_accels_for_action(action, accels)
 
     def do_activate(self):
@@ -74,6 +77,7 @@ class Application(Adw.Application):
             apps.append_item(item)
         menu.append_section(None, apps)
         general = Gio.Menu()
+        general.append("Spending targets…", "win.edit-targets")
         general.append("Refresh", "win.refresh")
         general.append("Keyboard shortcuts", "app.shortcuts")
         general.append("About Quota", "app.about")

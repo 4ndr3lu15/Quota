@@ -157,9 +157,23 @@ function freeRequestsWindow(free) {
     };
 }
 
+function spentLine(prefix, key, fields, fallbackField) {
+    const parts = fields
+        .map(([k, when]) => [when, money(key?.[k]), Number(key?.[k])])
+        .filter(([, v]) => v !== null);
+    if (parts.length && parts.some(([, , n]) => n > 0))
+        return `${prefix}: ${parts.map(([when, v]) => `${v} ${when}`).join(' · ')}`;
+    const all = money(key?.[fallbackField]);
+    if (all !== null && Number(key?.[fallbackField]) > 0)
+        return `${prefix}: ${all} in all`;
+    return null;
+}
+
 // Everything the view shows for one OpenRouter account. `key` is the `data`
 // of GET /api/v1/key, `credits` the `data` of GET /api/v1/credits or null
 // (no management key, or it was refused).
+// Static key/credit limits are kept out of regular windows; only an exhausted
+// budget/limit/balance (or free-tier daily requests) emits a window.
 //   {windows, tier: {label}, lines: [string], balance}
 export function normalizeOpenRouter(key, credits = null) {
     const windows = [];
@@ -169,17 +183,19 @@ export function normalizeOpenRouter(key, credits = null) {
         (a.budget_id ?? a.guardrail_id) === (b.budget_id ?? b.guardrail_id) &&
         a.reset_interval === b.reset_interval;
     budgets.forEach((b, i) => {
-        const w = budgetWindow(b, i, sameBudget(b, effective));
-        if (Number.isFinite(w.utilization))
-            windows.push(w);
+        if (Number(b?.remaining_usd) <= 0) {
+            const w = budgetWindow(b, i, sameBudget(b, effective));
+            if (Number.isFinite(w.utilization))
+                windows.push(w);
+        }
     });
     if (!windows.length) {
         const w = keyLimitWindow(key ?? {});
-        if (w)
+        if (w && w.apiLevel === 'crit')
             windows.push(w);
     }
     const cw = creditsWindow(credits);
-    if (cw)
+    if (cw && cw.apiLevel === 'crit' && Number(credits?.total_credits) > 0)
         windows.push(cw);
     // Free-model requests only constrain an account that has never paid.
     if (key?.is_free_tier) {
@@ -190,17 +206,23 @@ export function normalizeOpenRouter(key, credits = null) {
     windows.sort((a, b) => a.order - b.order);
 
     const balance = cw ? Number(credits.total_credits) - Number(credits.total_usage) : null;
-    const spent = ['usage_daily', 'usage_weekly', 'usage_monthly']
+    const lines = [];
+    const orParts = ['usage_daily', 'usage_weekly', 'usage_monthly']
         .map((k, i) => [['today', 'this week', 'this month'][i], money(key?.[k])])
         .filter(([, v]) => v !== null)
         .map(([when, v]) => `${v} ${when}`);
-    const lines = [];
-    if (spent.length)
-        lines.push(`Spent: ${spent.join(' · ')}`);
-    if (Number(key?.byok_usage_monthly) > 0)
-        lines.push(`BYOK this month: ${money(key.byok_usage_monthly)}`);
+    if (orParts.length)
+        lines.push(`OpenRouter: ${orParts.join(' · ')}`);
+    else if (money(key?.usage) !== null)
+        lines.push(`OpenRouter: ${money(key.usage)} in all`);
+
+    const googleLine = spentLine('Google Cloud', key,
+        [['byok_usage_daily', 'today'], ['byok_usage_weekly', 'this week'], ['byok_usage_monthly', 'this month']],
+        'byok_usage');
+    if (googleLine)
+        lines.push(googleLine);
     if (balance !== null)
-        lines.push(`Balance: ${money(balance)}`);
+        lines.push(`Balance: ${money(Math.max(0, balance))}`);
 
     return {
         windows,

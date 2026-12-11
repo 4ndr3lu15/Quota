@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-11: API spend dashboard in Quota: separate OpenRouter credits from Google Cloud credits (Vertex BYOK) across the app, GNOME menu, and Plasma widget; remove static key/credit limit meters (only alert when genuinely exhausted); add personal Daily, Weekly, Monthly, and Yearly spending targets (`Spending targets…`, scopeable to All API spend, OpenRouter only, or Google Cloud credits only); add an extensible spend ledger (`quota/spend.py`, ready for future API providers) with local daily snapshot history (`~/.local/share/quota/history.json`), Harness run tracking, and native GTK 4 Cairo graphs (`quota/charts.py`: stacked spend over time, cumulative spend vs target pace, credit split, and top models).
 - 2026-12-07: Show Codex plan windows in the app, GNOME menu and Plasma widget through the local Codex app server.
 
 - 2026-11-03: Fall back to `agy -p /usage` in the Python app when Google Cloud Code HTTP returns 403, and include non-scoped Antigravity buckets (Claude/GPT group) in account status judgement.

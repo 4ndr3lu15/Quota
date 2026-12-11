@@ -25,6 +25,11 @@ def data_dir() -> Path:
     return base / "minitron"
 
 
+def harness_dir() -> Path:
+    base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    return base / "harness"
+
+
 def provider_name(provider: str) -> str:
     return PROVIDERS.get(provider or "", (provider or "Unknown").replace("-", " ").title())
 
@@ -131,17 +136,32 @@ def load_days(folder: Path | None = None, today: date | None = None) -> list[dic
     for t in turns:
         session = head(t.get("session")) or {}
         fill = t.get("context")
-        cost = t.get("cost") if isinstance(t.get("cost"), (int, float)) else None
+        cost = float(t["cost"]) if isinstance(t.get("cost"), (int, float)) else None
         provider = t.get("provider") or session.get("provider") or ""
-        # the digest keeps no model: the chat's, unless the turn ran on another provider than the chat's
+        # MINITRON 0.3 writes the model directly on the turn; older digests fall back to the chat's
         same = provider == session.get("provider")
-        model = session.get("model", "") if same else None
+        raw_model = t.get("model")
+        if isinstance(raw_model, str) and raw_model:
+            model = raw_model
+        else:
+            model = session.get("model", "") if same else None
         window = (session.get("usage") or {}).get("window") if same else None
+        google_raw = t.get("google")
+        google = float(google_raw) if isinstance(google_raw, (int, float)) and google_raw > 0 else 0.0
+        if cost is not None:
+            google = min(google, max(0.0, cost))
+        if provider == "openrouter":
+            or_cost = max(0.0, (cost or 0.0) - google)
+            turn_sources = {"openrouter": or_cost, "google_credits": google}
+        else:
+            or_cost = 0.0
+            turn_sources = {}
         by_day[datetime.fromtimestamp(t["at"]).date()].append({
             "at": t["at"], "session": t.get("session"), "title": t.get("title") or session.get("title") or "",
-            "provider": provider, "model": model,
+            "provider": provider, "model": model, "upstream": str(t.get("upstream") or ""),
             "prompt": " ".join(str(t.get("prompt") or "").split()), "seconds": t.get("seconds"),
-            "cost": cost, "context": fill,
+            "cost": cost, "openrouter": or_cost, "google": google, "sources": turn_sources,
+            "context": fill,
             "tokens": round(fill * window) if isinstance(fill, (int, float)) and window else None,
             "error": t.get("error")})
     pages = {}
@@ -160,10 +180,16 @@ def load_days(folder: Path | None = None, today: date | None = None) -> list[dic
         groups: dict[tuple, dict] = {}
         for t in items:
             g = groups.setdefault((t["provider"], t["model"]), {
-                "provider": provider_name(t["provider"]), "model": model_name(t["model"]),
-                "cost": 0.0, "turns": [], "tokens": None})
+                "provider": provider_name(t["provider"]), "provider_key": t["provider"],
+                "model": model_name(t["model"]), "cost": 0.0, "openrouter": 0.0, "google": 0.0,
+                "sources": {}, "turns": [], "tokens": None})
             g["turns"].append(t)
             g["cost"] += t["cost"] or 0
+            g["openrouter"] += t["openrouter"]
+            g["google"] += t["google"]
+            for src, amt in t["sources"].items():
+                if amt > 0:
+                    g["sources"][src] = g["sources"].get(src, 0.0) + amt
             if t["tokens"] is not None:
                 g["tokens"] = max(g["tokens"] or 0, t["tokens"])
         page = pages.get(day)
@@ -172,12 +198,62 @@ def load_days(folder: Path | None = None, today: date | None = None) -> list[dic
             logged = sum(t["cost"] or 0 for t in items if t["session"] == page["id"])
             rest = (page["usage"].get("cost") or 0) - logged
             if rest > 0.005:
-                earlier = {"cost": rest, "provider": provider_name(page["provider"]), "model": model_name(page["model"])}
+                logged_google = sum(t["google"] for t in items if t["session"] == page["id"])
+                page_google = page["usage"].get("google") or 0
+                rest_google = max(0.0, min(rest, page_google - logged_google)) if page["provider"] == "openrouter" else 0.0
+                rest_or = max(0.0, rest - rest_google) if page["provider"] == "openrouter" else 0.0
+                earlier = {"cost": rest, "openrouter": rest_or, "google": rest_google,
+                           "provider": provider_name(page["provider"]), "provider_key": page["provider"],
+                           "model": model_name(page["model"])}
         total = sum(g["cost"] for g in groups.values()) + (earlier["cost"] if earlier else 0)
-        days.append({"date": day, "title": day_title(day, today), "total": total, "count": len(items),
+        day_or = sum(g["openrouter"] for g in groups.values()) + (earlier["openrouter"] if earlier else 0)
+        day_google = sum(g["google"] for g in groups.values()) + (earlier["google"] if earlier else 0)
+        day_sources = {}
+        if day_or > 0:
+            day_sources["openrouter"] = day_or
+        if day_google > 0:
+            day_sources["google_credits"] = day_google
+        days.append({"date": day, "title": day_title(day, today), "total": total,
+                     "openrouter": day_or, "google": day_google, "sources": day_sources,
+                     "count": len(items),
                      "groups": sorted(groups.values(), key=lambda g: -g["cost"]), "earlier": earlier,
                      "page": page["usage"] if page else None})
     return days
+
+
+def load_harness_runs(folder: Path | None = None) -> list[dict]:
+    """Read-only API spend from Harness (`runs.jsonl`), when present."""
+    path = (folder or harness_dir()) / "runs.jsonl"
+    try:
+        lines = path.read_text().splitlines()
+    except OSError:
+        return []
+    out = []
+    for line in lines:
+        try:
+            item = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(item, dict):
+            continue
+        at = item.get("ended") or item.get("started") or item.get("at")
+        cost = item.get("cost")
+        if not isinstance(at, (int, float)) or not isinstance(cost, (int, float)) or cost <= 0:
+            continue
+        google_raw = item.get("google")
+        google = min(float(cost), float(google_raw)) if isinstance(google_raw, (int, float)) and google_raw > 0 else 0.0
+        or_cost = max(0.0, float(cost) - google)
+        out.append({
+            "at": float(at),
+            "date": datetime.fromtimestamp(at).date(),
+            "agent": str(item.get("agent") or "Harness"),
+            "model": str(item.get("model") or "Default model"),
+            "cost": float(cost),
+            "openrouter": or_cost,
+            "google": google,
+            "sources": {"openrouter": or_cost, "google_credits": google},
+        })
+    return out
 
 
 def summary(days: list[dict], today: date | None = None) -> dict:

@@ -129,16 +129,24 @@ and menus ("Open usage page", "Keyboard shortcuts"); the window title is
     (compiled in `src/schemas` or the installed extension), else the Claude
     Code folders on disk; OpenRouter keys from the keyring (`keys.py`,
     read-only), Quota's own or MINITRON's.
-  - `logs.py` — MINITRON's `memory/turns.jsonl` and `sessions/*.json`,
-    grouped by local day, provider and model. Read-only.
-  - `settings.py` — `~/.config/quota/settings.json` (the last page shown).
+  - `logs.py` — MINITRON's `memory/turns.jsonl` and `sessions/*.json`, plus
+    Harness's `runs.jsonl`, grouped by local day, provider, model, and OpenRouter
+    vs Google Cloud credits split. Read-only.
+  - `spend.py` — extensible API spend ledger (`SpendSource` buckets for
+    `openrouter`, `google_credits`, and future providers), daily snapshot cache
+    (`~/.local/share/quota/history.json`), Daily/Weekly/Monthly/Yearly spending
+    targets, time series, cumulative pace series, and model breakdown.
+  - `settings.py` — `~/.config/quota/settings.json` (last page, dashboard range,
+    spending targets and target scope).
 - GTK: `application.py` (actions, accelerators, main menu, about,
-  shortcuts; the menu's Open Atelier / MINITRON / Tasks / Conduit run
-  `xdg-open atelier://launch/<Name>`), `window.py` (an `Adw.ViewStack`
-  with Usage and Logs, a view switcher in the header bar and a bottom bar
-  below 550sp; refreshes every 5 minutes and on Ctrl+R, follows
-  `turns.jsonl` with a file monitor). `data/style.css` uses named colors
-  only.
+  shortcuts; the menu's Open Atelier / MINITRON / Tasks / Harness run
+  `xdg-open atelier://launch/<Name>`), `charts.py` (Cairo `Gtk.DrawingArea`
+  charts: stacked bars over time, cumulative spend vs target pace, source split,
+  model bars, stacked target progress bars), `window.py` (an `Adw.ViewStack`
+  with Usage, Dashboard, and Logs, a view switcher in the header bar and a
+  bottom bar below 550sp, plus `Targets` preferences dialog; refreshes every
+  5 minutes and on Ctrl+R, follows `turns.jsonl` with a file monitor).
+  `data/style.css` uses named colors only.
 - `quota/tools/screenshot.py` renders the window on sample accounts, a
   fake network and a sample MINITRON folder, light and dark, narrow, and
   out of tokens:

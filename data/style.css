@@ -17,3 +17,25 @@ levelbar.quota-meter.crit block.filled { background-color: @error_bg_color; }
 .quota-pct.crit { color: @error_color; }
 
 .quota-cost { font-feature-settings: "tnum"; }
+.quota-cost.warn { color: @warning_color; }
+.quota-cost.crit { color: @error_color; }
+
+/* spend dashboard cards and charts */
+.quota-metric-card {
+  padding: 14px 16px;
+}
+.quota-metric-value {
+  font-size: 1.55em;
+  font-weight: 700;
+  font-feature-settings: "tnum";
+}
+.quota-chart-card {
+  padding: 14px 16px 12px 16px;
+}
+.quota-model-row {
+  padding: 10px 14px;
+}
+.quota-range-bar button {
+  padding-left: 8px;
+  padding-right: 8px;
+}

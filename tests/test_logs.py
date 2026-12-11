@@ -88,3 +88,24 @@ def test_summary():
             {"date": TODAY - timedelta(days=7), "total": 4.0, "count": 5},
             {"date": TODAY - timedelta(days=30), "total": 8.0, "count": 1}]
     assert logs.summary(days, TODAY) == {"week": 3.0, "month": 7.0, "turns": 3}
+
+
+def test_google_credits_split_and_harness_runs(tmp_path):
+    mini = tmp_path / "minitron"
+    mini.mkdir()
+    folder = make(mini, [
+        {"at": at(TODAY, 14), "session": "s1", "provider": "openrouter", "model": "google/gemini-4-neon",
+         "upstream": "Google", "prompt": "check quota", "cost": 0.20, "google": 0.04},
+    ], {})
+    (day,) = logs.load_days(folder, TODAY)
+    assert day["google"] == 0.04 and round(day["openrouter"], 4) == 0.16
+    assert day["groups"][0]["model"] == "google/gemini-4-neon"
+    assert day["groups"][0]["google"] == 0.04
+
+    harness = tmp_path / "harness"
+    harness.mkdir()
+    (harness / "runs.jsonl").write_text(json.dumps({
+        "agent": "writer", "ended": at(TODAY, 15), "model": "deepseek/deepseek-v4.1-flash", "cost": 0.08,
+    }) + "\n")
+    (run,) = logs.load_harness_runs(harness)
+    assert run["date"] == TODAY and run["openrouter"] == 0.08 and run["google"] == 0.0

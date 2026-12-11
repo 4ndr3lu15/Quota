@@ -49,18 +49,33 @@ def seed():
         {"id": "s1", "provider": "openrouter", "model": "anthropic/claude-sonnet-4.5", "title": "Quota",
          "usage": {"window": 200000}}))
     (minitron / "sessions" / "s2.json").write_text(json.dumps(
-        {"id": "s2", "provider": "claude-code", "model": "", "title": "Tasks", "usage": {"window": 200000}}))
-    prompts = ["Turn Quota into a GNOME app with Usage and Logs pages", "Why is the top bar mark gray?",
-               "Write tests for the logs module", "Summarise yesterday's notes", "Draw the Monolito icon in green",
-               "Fix the narrow layout of Tasks", "What did OpenRouter cost this week?"]
+        {"id": "s2", "provider": "openrouter", "model": "google/gemini-4-neon", "title": "Tasks",
+         "usage": {"window": 1000000}}))
+    (minitron / "sessions" / "s3.json").write_text(json.dumps(
+        {"id": "s3", "provider": "openrouter", "model": "deepseek/deepseek-v4.1-flash", "title": "Harness",
+         "usage": {"window": 128000}}))
+    prompts = ["Build the spend dashboard with OpenRouter and Google Cloud graphs",
+               "Add daily, weekly, monthly and yearly spending targets",
+               "Write tests for the spend ledger and chart series",
+               "Summarise yesterday's notes", "Draw the Monolito icon in green",
+               "Fix the narrow layout of Quota", "What did Google Cloud credits cover this week?"]
     lines = []
-    for i in range(18):
-        at = NOW - i * 3 * 3600 - 600
-        session = "s1" if i % 3 else "s2"
-        lines.append(json.dumps({"at": at, "session": session, "provider": "openrouter" if session == "s1" else
-                                 "claude-code", "prompt": prompts[i % len(prompts)], "seconds": 8 + i * 7,
-                                 "context": 0.05 + i * 0.03, "cost": round(0.012 + (i % 5) * 0.031, 3)
-                                 if session == "s1" else 0}))
+    for day_offset in range(18):
+        for j in range(2):
+            at = NOW - day_offset * 86400 - (j + 1) * 3600
+            idx = day_offset * 2 + j
+            if idx % 3 == 0:
+                session, model, cost, google = "s2", "google/gemini-4-neon", round(0.18 + (day_offset % 4) * 0.14, 3), round(0.14 + (day_offset % 4) * 0.11, 3)
+            elif idx % 3 == 1:
+                session, model, cost, google = "s1", "anthropic/claude-sonnet-4.5", round(0.32 + (day_offset % 5) * 0.19, 3), 0.0
+            else:
+                session, model, cost, google = "s3", "deepseek/deepseek-v4.1-flash", round(0.06 + (day_offset % 3) * 0.05, 3), 0.0
+            lines.append(json.dumps({
+                "at": at, "session": session, "provider": "openrouter", "model": model,
+                "upstream": "Google" if google > 0 else "Anthropic",
+                "prompt": prompts[idx % len(prompts)], "seconds": 8 + (idx % 9) * 6,
+                "context": 0.05 + (idx % 6) * 0.04, "cost": cost, "google": google,
+            }))
     (minitron / "memory" / "turns.jsonl").write_text("\n".join(lines) + "\n")
     return claude
 
@@ -93,10 +108,12 @@ def http_get(url, headers, timeout=15):
             {"kind": "weekly_scoped", "group": "weekly", "percent": 23, "severity": "normal",
              "resets_at": iso(2 * 86400 + 3 * 3600), "scope": {"model": {"display_name": "Fable"}}}]}
     if url == usage.KEY_URL:
-        return {"data": {"label": "MINITRON", "usage": 14.82, "usage_daily": 0.94, "usage_weekly": 4.31,
-                         "usage_monthly": 14.82, "is_free_tier": False, "budgets": [
-                             {"scope": "api_key", "reset_interval": "monthly", "spend_usd": 14.82,
-                              "limit_usd": 40, "remaining_usd": 25.18}]}}
+        return {"data": {"label": "MINITRON", "usage": 14.82, "usage_daily": 1.18, "usage_weekly": 5.42,
+                         "usage_monthly": 14.82, "byok_usage": 6.40, "byok_usage_daily": 0.64,
+                         "byok_usage_weekly": 2.85, "byok_usage_monthly": 6.40, "is_free_tier": False,
+                         "limit": 50, "limit_remaining": 35.18,
+                         "budgets": [{"scope": "key_limit", "reset_interval": None, "spend_usd": 14.82,
+                                      "limit_usd": 50, "remaining_usd": 35.18}]}}
     raise usage.UsageError("offline")
 
 
@@ -135,28 +152,34 @@ def plan():
         SCENE["session"] = 100
         win.refresh()
 
-    steps.append(size(760, 900))
+    def scroll_dashboard_graphs():
+        scroller = win._dashboard_box.get_ancestor(Gtk.ScrolledWindow)
+        group = next(widget for widget in walk(win._dashboard_box)
+                     if isinstance(widget, Adw.PreferencesGroup) and "Spend over time" in widget.get_title())
+        ok, position = group.compute_bounds(win._dashboard_box)
+        if ok:
+            scroller.get_vadjustment().set_value(position.get_y())
+
+    steps.append(size(780, 900))
     for scheme, tag in [(Adw.ColorScheme.FORCE_LIGHT, "light"), (Adw.ColorScheme.FORCE_DARK, "dark")]:
         steps.append(lambda s=scheme: style.set_color_scheme(s))
         steps.append(lambda: win.show("usage"))
         steps.append(lambda t=tag: save_widget(win, f"usage-{t}"))
+        steps.append(lambda: win.show("dashboard"))
+        steps.append(lambda t=tag: save_widget(win, f"dashboard-{t}"))
         steps.append(lambda: win.show("logs"))
         steps.append(lambda t=tag: save_widget(win, f"logs-{t}"))
+    steps.append(lambda: win.show("dashboard"))
+    steps.append(scroll_dashboard_graphs)
+    steps.append(lambda: save_widget(win, "dashboard-graphs-dark"))
+    steps.append(size(360, 760))
+    steps.append(lambda: win._dashboard_box.get_ancestor(Gtk.ScrolledWindow).get_vadjustment().set_value(0))
+    steps.append(lambda: save_widget(win, "dashboard-narrow-dark"))
+    steps.append(lambda: win.show("logs"))
+    steps.append(size(780, 900))
     steps.append(expand_first_log)
     steps.append(lambda: save_widget(win, "logs-expanded-dark"))
     steps.append(lambda: win.show("usage"))
-    steps.append(size(360, 760))
-    steps.append(lambda: None)
-    def scroll_to_codex():
-        scroller = win._usage_box.get_ancestor(Gtk.ScrolledWindow)
-        group = next(widget for widget in walk(win._usage_box)
-                     if isinstance(widget, Adw.PreferencesGroup) and widget.get_title() == "Codex")
-        ok, position = group.compute_bounds(win._usage_box)
-        if ok:
-            scroller.get_vadjustment().set_value(position.get_y())
-    steps.append(scroll_to_codex)
-    steps.append(lambda: save_widget(win, "usage-narrow-dark"))
-    steps.append(size(760, 900))
     steps.append(out_of_tokens)
     steps.append(lambda: None)
     steps.append(lambda: save_widget(win, "usage-out-dark"))

@@ -48,6 +48,23 @@ def window_line(w: dict, now: float) -> dict:
             "detail": w.get("detail") or ""}
 
 
+def _openrouter_message(data: dict) -> str:
+    """Compact OpenRouter vs Google Cloud credits spend summary for the Plasma widget and CLI."""
+    lines = []
+    spent = data.get("spent") or []
+    if spent:
+        parts = [f"{amt} {when.lower()}" if when != "In all" else f"{amt} total" for when, amt in spent]
+        lines.append("OpenRouter: " + " · ".join(parts))
+    g_spent = data.get("google_spent") or []
+    g_vals = ((data.get("spend") or {}).get("google_credits") or {})
+    if g_spent and any((v or 0) > 0 for v in g_vals.values()):
+        parts = [f"{amt} {when.lower()}" if when != "In all" else f"{amt} total" for when, amt in g_spent]
+        lines.append("Google Cloud: " + " · ".join(parts))
+    if data.get("balance") is not None:
+        lines.append(f"Balance: {usage.money(max(0.0, data['balance']))}")
+    return "\n".join(lines)
+
+
 def summary(sources: list[dict], now: float | None = None) -> dict:
     """{state, text, accounts: [{kind, label, result, message, windows}]} from window.sources()' shape."""
     now = time.time() if now is None else now
@@ -55,7 +72,7 @@ def summary(sources: list[dict], now: float | None = None) -> dict:
     out = []
     for s in sources:
         out.append({"kind": s["kind"], "label": s["label"], "result": s.get("result") or "",
-                    "message": s.get("message", "") if s.get("result") != "ok" else "",
+                    "message": s.get("message", "") or "",
                     "windows": [window_line(w, now) for w in s.get("windows") or []]})
     return {"state": overall["state"], "text": overall["text"], "accounts": out, "at": now}
 
@@ -76,8 +93,9 @@ def survey(now: float | None = None) -> dict:
         results = list(pool.map(lambda job: fetch(*job), jobs))
     sources = []
     for (kind, a), (result, data) in zip(jobs, results):
+        msg = data if result != "ok" else (_openrouter_message(data) if kind == "openrouter" else "")
         sources.append({"kind": kind, "label": a["label"], "result": result,
-                        "message": data if result != "ok" else "",
+                        "message": msg,
                         "windows": data.get("windows") if result == "ok" else None})
     return summary(sources, now)
 

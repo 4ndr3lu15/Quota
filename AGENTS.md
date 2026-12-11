@@ -2,10 +2,10 @@
 
 Quota shows how much of your AI plans you have used, from the GNOME top bar:
 one MINITRON mark (a pyramid on tank treads with a visor) whose color says whether you can work, and a
-menu with every account at once, Claude, Antigravity and Codex usage limits, plus OpenRouter spend,
-budgets and balance; and an app (`quota/`, Python, GTK 4 + libadwaita) for a
-closer look: a Usage page and a Logs page of model calls. It looks and
-behaves like part of GNOME.
+menu with every account at once, Claude, Antigravity and Codex usage limits, plus separated OpenRouter
+and Google Cloud credits (BYOK) spend; and an app (`quota/`, Python, GTK 4 + libadwaita) for a
+closer look: a Usage page, an API spend Dashboard with spending targets and Cairo graphs, and a
+Logs page of model calls. It looks and behaves like part of GNOME.
 UUID `quota@4ndr3lu15.github.io`, schema `org.gnome.shell.extensions.quota`.
 
 On KDE Plasma (since 2026-11-29, Tijolo) the top bar's mark is a panel widget: `plasma/io.github._4ndr3lu15.quota`

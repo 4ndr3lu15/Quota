@@ -272,42 +272,83 @@ def _windowed(label, interval, used, limit, remaining, key, role="budget", reset
             "detail": detail or f"{money(used)} of {money(limit)}"}
 
 
+def _spent_rows(mapping: dict, keys: tuple[tuple[str, str], ...], total_key: str) -> list[tuple[str, str]]:
+    rows = [(when, money(mapping.get(k))) for when, k in keys if money(mapping.get(k))]
+    if not rows and money(mapping.get(total_key)):
+        rows = [("In all", money(mapping.get(total_key)))]
+    return rows
+
+
 def normalize_openrouter(key: dict, credits: dict | None = None) -> dict:
-    """{windows, tier, spent: [(when, $)], balance, expires_at, label} from the `data` of /key (and /credits)."""
+    """{windows, tier, spent, google_spent, spend, balance, credit_total, exhausted, expires_at, label}
+    from the `data` of /key (and /credits).
+
+    Static key/credit limits are kept out of regular windows (personal spending targets replace them);
+    an exhausted budget, key limit or credit balance still emits a critical window so overall_status
+    turns red when out of credit.
+    """
     key = key or {}
     windows = []
+    exhausted = False
     for i, b in enumerate(key.get("budgets") or []):
         if not isinstance(b, dict):
             continue
-        w = _windowed(_SCOPE_LABEL.get(b.get("scope"), "Budget"), b.get("reset_interval"), b.get("spend_usd"),
-                      b.get("limit_usd"), _number(b.get("remaining_usd")), f"or:budget:{i}",
-                      resets_at=parse_time(b.get("resets_at")))
-        if w["utilization"] is not None:
-            windows.append(w)
+        rem = _number(b.get("remaining_usd"))
+        if rem is not None and rem <= 0:
+            exhausted = True
+            w = _windowed(_SCOPE_LABEL.get(b.get("scope"), "Budget"), b.get("reset_interval"), b.get("spend_usd"),
+                          b.get("limit_usd"), rem, f"or:budget:{i}", resets_at=parse_time(b.get("resets_at")))
+            if w["utilization"] is not None:
+                windows.append(w)
     limit, remaining = _number(key.get("limit")), _number(key.get("limit_remaining"))
-    if not windows and limit and limit > 0 and remaining is not None:
+    if not windows and limit and limit > 0 and remaining is not None and remaining <= 0:
+        exhausted = True
         windows.append(_windowed("Key limit", key.get("limit_reset"), limit - remaining, limit, remaining,
                                  "or:key-limit"))
-    balance = None
+    balance, credit_total = None, None
     total, used = _number((credits or {}).get("total_credits")), _number((credits or {}).get("total_usage"))
     if total is not None and used is not None:
+        credit_total = total
         balance = total - used
-        windows.append({"key": "or:credits", "label": "Credits used", "role": "credits",
-                        "utilization": min(100.0, used / total * 100) if total > 0 else float("nan"),
-                        "resets_at": None, "total_seconds": None, "api_level": "crit" if balance <= 0 else "ok",
-                        "detail": f"{money(max(0.0, balance))} left of {money(total)}"})
+        if total > 0 and balance <= 0:
+            exhausted = True
+            windows.append({"key": "or:credits", "label": "Credits exhausted", "role": "credits",
+                            "utilization": 100.0, "resets_at": None, "total_seconds": None,
+                            "api_level": "crit",
+                            "detail": f"{money(max(0.0, balance))} left of {money(total)}"})
     free = key.get("free_model_daily_requests") or {}
     if key.get("is_free_tier") and (_number(free.get("limit")) or 0) > 0 and _number(free.get("used")) is not None:
+        free_rem = _number(free.get("remaining"))
+        if free_rem is not None and free_rem <= 0:
+            exhausted = True
         windows.append({"key": "or:free", "label": "Free model requests (daily)", "role": "free",
                         "utilization": _pct(free["used"], free["limit"]), "resets_at": next_utc_reset("daily"),
-                        "total_seconds": DAY, "api_level": "crit" if (_number(free.get("remaining")) or 1) <= 0 else "ok",
+                        "total_seconds": DAY, "api_level": "crit" if (free_rem if free_rem is not None else 1) <= 0 else "ok",
                         "detail": f"{int(free['used'])} of {int(free['limit'])} requests"})
-    spent = [(when, money(key.get(k))) for when, k in (("Today", "usage_daily"), ("This week", "usage_weekly"),
-                                                       ("This month", "usage_monthly")) if money(key.get(k))]
-    if not spent and money(key.get("usage")):
-        spent = [("In all", money(key.get("usage")))]
-    return {"windows": windows, "tier": "Free" if key.get("is_free_tier") else "Pay as you go", "spent": spent,
-            "balance": balance, "has_expiry": "expires_at" in key, "expires_at": parse_time(key.get("expires_at")),
+
+    or_spend = {
+        "daily": _number(key.get("usage_daily")),
+        "weekly": _number(key.get("usage_weekly")),
+        "monthly": _number(key.get("usage_monthly")),
+        "total": _number(key.get("usage")),
+    }
+    google_spend = {
+        "daily": _number(key.get("byok_usage_daily")),
+        "weekly": _number(key.get("byok_usage_weekly")),
+        "monthly": _number(key.get("byok_usage_monthly")),
+        "total": _number(key.get("byok_usage")),
+    }
+    spent = _spent_rows(key, (("Today", "usage_daily"), ("This week", "usage_weekly"), ("This month", "usage_monthly")),
+                        "usage")
+    google_spent = _spent_rows(
+        key, (("Today", "byok_usage_daily"), ("This week", "byok_usage_weekly"), ("This month", "byok_usage_monthly")),
+        "byok_usage")
+    return {"windows": windows, "tier": "Free" if key.get("is_free_tier") else "Pay as you go",
+            "spent": spent, "google_spent": google_spent,
+            "spend": {"openrouter": or_spend, "google_credits": google_spend},
+            "balance": balance, "credit_total": credit_total, "exhausted": exhausted,
+            "include_byok_in_limit": bool(key.get("include_byok_in_limit")),
+            "has_expiry": "expires_at" in key, "expires_at": parse_time(key.get("expires_at")),
             "label": key.get("label") or ""}
 
 

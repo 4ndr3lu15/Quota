@@ -54,25 +54,36 @@ def test_next_utc_reset():
     assert usage.next_utc_reset(None, now) is None
 
 
-def test_openrouter_budget_spend_and_credits():
+def test_openrouter_separates_google_credits_and_hides_non_exhausted_limits():
     result = usage.normalize_openrouter(
-        {"usage_daily": 0.94, "usage_weekly": 4.31, "usage_monthly": 14.82, "is_free_tier": False,
+        {"usage_daily": 0.94, "usage_weekly": 4.31, "usage_monthly": 14.82, "usage": 20.0,
+         "byok_usage_daily": 0.24, "byok_usage_weekly": 1.10, "byok_usage_monthly": 3.50, "byok_usage": 5.0,
+         "is_free_tier": False,
          "budgets": [{"scope": "api_key", "reset_interval": "monthly", "spend_usd": 10, "limit_usd": 40,
                       "remaining_usd": 30}]},
-        {"total_credits": 20, "total_usage": 20})
-    budget, credits = result["windows"]
-    assert budget["label"] == "Key budget (monthly)" and budget["utilization"] == 25
-    assert budget["detail"] == "$10.00 of $40.00" and budget["api_level"] == "ok"
-    assert credits["utilization"] == 100 and credits["api_level"] == "crit"
-    assert result["balance"] == 0 and result["tier"] == "Pay as you go"
+        {"total_credits": 20, "total_usage": 5})
+    # Non-exhausted key/credit limits are omitted; spending targets replace them
+    assert result["windows"] == []
+    assert result["exhausted"] is False
+    assert result["balance"] == 15 and result["credit_total"] == 20
+    assert result["tier"] == "Pay as you go"
     assert result["spent"] == [("Today", "$0.94"), ("This week", "$4.31"), ("This month", "$14.82")]
+    assert result["google_spent"] == [("Today", "$0.24"), ("This week", "$1.10"), ("This month", "$3.50")]
+    assert result["spend"]["openrouter"]["daily"] == 0.94
+    assert result["spend"]["google_credits"]["monthly"] == 3.50
 
 
-def test_openrouter_key_limit_fallback():
-    result = usage.normalize_openrouter({"limit": 10, "limit_remaining": 0, "usage": 10})
-    (w,) = result["windows"]
+def test_openrouter_exhausted_credits_and_key_limit_still_alert():
+    out_credits = usage.normalize_openrouter({"usage_daily": 1.0}, {"total_credits": 20, "total_usage": 20})
+    (credits_win,) = out_credits["windows"]
+    assert credits_win["utilization"] == 100 and credits_win["api_level"] == "crit"
+    assert out_credits["exhausted"] is True
+
+    out_limit = usage.normalize_openrouter({"limit": 10, "limit_remaining": 0, "usage": 10})
+    (w,) = out_limit["windows"]
     assert w["utilization"] == 100 and w["api_level"] == "crit"
-    assert result["spent"] == [("In all", "$10.00")]
+    assert out_limit["exhausted"] is True
+    assert out_limit["spent"] == [("In all", "$10.00")]
 
 
 def test_fetch_claude_signed_out(tmp_path):

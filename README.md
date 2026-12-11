@@ -22,16 +22,22 @@ not just the percentage.
 
 ## The app
 
-For a closer look, the Quota app (GTK 4 and libadwaita) has two pages:
+For a closer look, the Quota app (GTK 4 and libadwaita) has three pages:
 
-- **Usage**: the same status line, subscription limits and OpenRouter
-  budget with a meter, OpenRouter spend, and what MINITRON's model calls
-  cost per day over the last two weeks.
+- **Usage**: the status line, subscription limits (Claude, Antigravity, Codex),
+  separated OpenRouter vs Google Cloud credits (BYOK) spend, personal spending
+  targets, and recent daily spend.
+- **Dashboard**: an API spend dashboard with KPI cards, a credit split bar,
+  Daily/Weekly/Monthly/Yearly spending targets (`Targets…`, scopeable to all
+  spend, OpenRouter only, or Google Cloud credits only), and interactive Cairo
+  graphs (stacked spend over time across 7d / 30d / 90d / Year, cumulative
+  spend vs target pace, and spend by model).
 - **Logs**: MINITRON's model calls by day, grouped by model, each with its
-  prompt, time, duration, context and cost. It follows the log as it grows.
+  prompt, time, duration, context, and OpenRouter vs Google Cloud credit split.
+  It follows the log as it grows.
 
 Run it from the source tree with `./quota-app`. The main menu opens the
-other Monolito apps (Atelier, MINITRON, Tasks, Conduit) through Atelier.
+other Monolito apps (Atelier, MINITRON, Tasks, Harness) through Atelier.
 
 ## Sources
 

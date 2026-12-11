@@ -43,3 +43,18 @@ def test_cli_summary_includes_codex_for_the_plasma_widget(monkeypatch):
             "label": "Weekly limit", "utilization": 20, "level": "ok", "resets": "Resets in 7 d", "detail": "",
         }],
     }]
+
+
+def test_openrouter_survey_separates_google_credits_without_limit_meter(monkeypatch):
+    monkeypatch.setattr(survey, "find_accounts", lambda: ([], [{"id": "or", "label": "OpenRouter"}], [], []))
+    monkeypatch.setattr(survey, "fetch", lambda kind, a: ("ok", survey.usage.normalize_openrouter({
+        "usage_daily": 0.79, "usage_weekly": 0.81, "usage_monthly": 0.98,
+        "byok_usage_daily": 0.24, "byok_usage_weekly": 0.24, "byok_usage_monthly": 0.24,
+        "limit": 50, "limit_remaining": 49.02,
+    })))
+    out = survey.survey(NOW)
+    assert out["state"] == "good"
+    acct = out["accounts"][0]
+    assert acct["windows"] == []
+    assert "OpenRouter: $0.79 today" in acct["message"]
+    assert "Google Cloud: $0.24 today" in acct["message"]

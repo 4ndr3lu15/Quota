@@ -24,7 +24,10 @@ const paidKey = {
     usage_daily: 0.42,
     usage_weekly: 3.1,
     usage_monthly: 5,
-    byok_usage_monthly: 0,
+    byok_usage: 1.5,
+    byok_usage_daily: 0.24,
+    byok_usage_weekly: 0.85,
+    byok_usage_monthly: 1.5,
     is_free_tier: false,
     free_model_daily_requests: {used: 3, limit: 1000, remaining: 997},
     budgets: [
@@ -37,19 +40,9 @@ const paidKey = {
         remaining_usd: 0.2, reset_interval: 'daily', resets_at: '2026-10-12T00:00:00Z', include_byok: false},
 };
 
-test('budgets become windows, the effective one first and active', () => {
+test('non-exhausted key limits and budgets are kept out of windows', () => {
     const {windows} = normalizeOpenRouter(paidKey);
-    assert.equal(windows.length, 2);
-    assert.equal(windows[0].label, 'Workspace budget (daily)');
-    assert.equal(windows[0].isActive, true);
-    assert.ok(Math.abs(windows[0].utilization - 90) < 1e-9);
-    assert.equal(windows[0].resetsAt, '2026-10-12T00:00:00Z');
-    assert.equal(windows[0].totalSeconds, 86400);
-    assert.equal(windows[0].detail, '$1.80 of $2.00');
-    assert.equal(windows[1].label, 'Key limit (monthly)');
-    assert.equal(windows[1].utilization, 25);
-    // October has 31 days.
-    assert.equal(windows[1].totalSeconds, 31 * 86400);
+    assert.deepEqual(windows, []);
 });
 
 test('a paid key shows no free-request window', () => {
@@ -57,13 +50,14 @@ test('a paid key shows no free-request window', () => {
     assert.ok(!windows.some(w => w.role === 'free'));
 });
 
-test('without budgets[] the flat key limit is used', () => {
+test('an exhausted flat key limit still emits a critical window', () => {
     const {budgets: _b, effective_budget: _e, ...flat} = paidKey;
-    const {windows} = normalizeOpenRouter(flat);
+    const {windows} = normalizeOpenRouter({...flat, limit_remaining: 0});
     assert.equal(windows.length, 1);
     assert.equal(windows[0].key, 'or:key-limit');
-    assert.equal(windows[0].utilization, 25);
-    assert.equal(windows[0].detail, '$5.00 of $20.00');
+    assert.equal(windows[0].utilization, 100);
+    assert.equal(windows[0].apiLevel, 'crit');
+    assert.equal(windows[0].detail, '$20.00 of $20.00');
 });
 
 test('an unlimited key with no budgets has no limit window', () => {
@@ -72,19 +66,23 @@ test('an unlimited key with no budgets has no limit window', () => {
     assert.deepEqual(windows, []);
 });
 
-test('credits add a window and the balance', () => {
-    const r = normalizeOpenRouter({...paidKey, budgets: [], limit: null}, {total_credits: 100.5, total_usage: 25.75});
-    const cw = r.windows.find(w => w.role === 'credits');
-    assert.ok(Math.abs(cw.utilization - 25.62189) < 1e-3);
-    assert.equal(cw.detail, '$74.75 left of $100.50');
-    assert.equal(r.balance, 74.75);
-    assert.ok(r.lines.includes('Balance: $74.75'));
+test('credits show balance in lines, and only emit a window when exhausted', () => {
+    const ok = normalizeOpenRouter({...paidKey, budgets: [], limit: null}, {total_credits: 100.5, total_usage: 25.75});
+    assert.equal(ok.windows.length, 0);
+    assert.equal(ok.balance, 74.75);
+    assert.ok(ok.lines.includes('Balance: $74.75'));
+
+    const empty = normalizeOpenRouter({...paidKey, budgets: [], limit: null}, {total_credits: 100, total_usage: 100});
+    const cw = empty.windows.find(w => w.role === 'credits');
+    assert.equal(cw.utilization, 100);
+    assert.equal(cw.apiLevel, 'crit');
 });
 
-test('the plan and the spend lines', () => {
+test('the plan and separated OpenRouter and Google Cloud spend lines', () => {
     const r = normalizeOpenRouter(paidKey);
     assert.equal(r.tier.label, 'Pay as you go');
-    assert.equal(r.lines[0], 'Spent: $0.42 today · $3.10 this week · $5.00 this month');
+    assert.equal(r.lines[0], 'OpenRouter: $0.42 today · $3.10 this week · $5.00 this month');
+    assert.equal(r.lines[1], 'Google Cloud: $0.24 today · $0.85 this week · $1.50 this month');
 });
 
 test('a free-tier key shows its daily free requests', () => {
